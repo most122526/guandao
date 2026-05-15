@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover, maximum-scale=1.0">
+    <title>管道机器人 · 智能巡检控制系统</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        :root {
+            --bg: #1a1f27;
+            --card: #252b35;
+            --accent: #f59e0b;
+            --green: #10b981;
+            --text: #e2e8f0;
+            --text2: #a0aec0;
+            --border: #3d4450;
+            --shadow: 0 6px 20px rgba(0,0,0,0.45);
+        }
+        * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color: transparent; user-select:none; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at 40% 10%, #1e2a38, #0d1117);
+            min-height: 100vh;
+            display: flex; align-items: center; justify-content: center; padding: 10px;
+        }
+        .phone {
+            max-width: 420px; width: 100%; background: var(--bg); border-radius: 42px;
+            padding: 14px 12px 22px; box-shadow: 0 20px 50px rgba(0,0,0,0.7), inset 0 0 0 1px rgba(255,255,255,0.04);
+            border: 2px solid #3d4a58; color: var(--text); display: flex; flex-direction: column; gap: 11px;
+        }
+        .status-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            background: #1e2530; border-radius: 26px; padding: 7px 14px; font-size:0.78rem; font-weight:600; border:1px solid #374151;
+        }
+        .bt-area { display:flex; align-items:center; gap:6px; }
+        .led { width:10px; height:10px; border-radius:50%; background:#5a6678; transition:0.3s; }
+        .led.active { background:#10b981; box-shadow:0 0 12px #10b981; animation:pulse 1.4s infinite; }
+        @keyframes pulse { 0%,100%{opacity:0.6;transform:scale(1);} 50%{opacity:1;transform:scale(1.15);} }
+        .clock { font-family:monospace; font-weight:700; font-size:0.85rem; color:#cbd5e1; }
+        .btn {
+            background:#2d3645; border:none; padding:6px 12px; border-radius:18px; font-weight:600; font-size:0.66rem;
+            color:#e2e8f0; cursor:pointer; display:inline-flex; align-items:center; gap:4px; border:1px solid #444e5e;
+            transition:0.15s; white-space:nowrap;
+        }
+        .btn:active { transform:scale(0.94); background:#3d485a; }
+        .btn-accent { background:#d97706; border-color:#f59e0b; color:#fff; }
+        .btn-danger { background:#b91c1c; border-color:#dc2626; }
+        .btn-green { background:#0d7a4a; border-color:#10b981; }
+        .config-panel {
+            display:none; background:#1e2530; border-radius:16px; padding:10px; flex-direction:column; gap:7px; border:1px solid #374151;
+        }
+        .config-panel input {
+            background:#131821; border:1px solid #374151; color:#e2e8f0; padding:5px 10px; border-radius:12px;
+            font-family:monospace; font-size:0.62rem; flex:1; outline:none;
+        }
+        .row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+        .section-label {
+            font-weight:700; font-size:0.72rem; color:#f59e0b; letter-spacing:0.5px; text-transform:uppercase;
+            display:flex; align-items:center; gap:5px;
+        }
+        .pipe-stage {
+            background:linear-gradient(180deg,#1a2330 0%,#0f1720 100%); border-radius:22px; padding:10px 8px;
+            border:2px solid #3d4a58; position:relative; overflow:hidden; box-shadow:inset 0 4px 20px rgba(0,0,0,0.5);
+        }
+        .pipe-canvas-wrap {
+            width:100%; height:120px; position:relative; border-radius:12px; overflow:hidden;
+            background:#0a0f16; border:1px solid #2d3844;
+        }
+        .pipe-canvas-wrap svg { width:100%; height:100%; }
+        .pos-indicator {
+            display:flex; justify-content:space-between; font-size:0.6rem; color:#8899aa; margin-top:4px; padding:0 4px;
+        }
+        .pos-dot {
+            width:8px; height:8px; border-radius:50%; background:#10b981; display:inline-block; margin-right:4px;
+            animation:pulse 2s infinite;
+        }
+        .camera-preview {
+            display:flex; align-items:center; gap:10px; background:#111720; border-radius:16px; padding:10px 14px;
+            border:1px solid #2d3844;
+        }
+        .camera-lens {
+            width:50px; height:50px; border-radius:50%;
+            background:radial-gradient(circle,#1a3a30 0%,#0a1a10 70%,#000 100%);
+            border:3px solid #3d5a4a; position:relative; overflow:hidden; flex-shrink:0;
+            box-shadow:0 0 14px rgba(16,185,129,0.25);
+        }
+        .camera-lens::after {
+            content:''; position:absolute; width:6px; height:6px; background:#10b981; border-radius:50%;
+            top:8px; right:8px; animation:blink 2s infinite;
+        }
+        @keyframes blink { 0%,90%,100%{opacity:1;} 95%{opacity:0.2;} }
+        .camera-lens .pipe-view {
+            width:100%; height:100%;
+            background:repeating-linear-gradient(0deg,#1a3a2a 0px,#1a3a2a 4px,#0f2a18 4px,#0f2a18 8px);
+            opacity:0.7;
+        }
+        .camera-info { font-size:0.68rem; color:#10b981; font-weight:600; }
+        .camera-info small { display:block; color:#6b7d8a; font-weight:400; font-size:0.6rem; }
+        .control-pad { display:flex; gap:10px; align-items:stretch; }
+        .direction-group { flex:2; display:flex; flex-direction:column; gap:8px; }
+        .dir-btn {
+            flex:1; min-height:56px; border-radius:20px; font-weight:800; font-size:1rem; letter-spacing:1px;
+            cursor:pointer; border:2px solid #4a5568; transition:0.08s; display:flex; align-items:center;
+            justify-content:center; gap:8px; color:#fff; position:relative; overflow:hidden;
+        }
+        .dir-btn.forward { background:linear-gradient(180deg,#2d5a3a,#1a3d25); border-color:#3d7a4a; }
+        .dir-btn.backward { background:linear-gradient(180deg,#3d3535,#2a1e1e); border-color:#5a4040; }
+        .dir-btn:active,.dir-btn.pressed { transform:scale(0.96); filter:brightness(1.4); box-shadow:0 0 20px rgba(251,191,36,0.5); }
+        .dir-btn .icon-arrow { font-size:1.4rem; }
+        .action-group { flex:1; display:flex; flex-direction:column; gap:8px; }
+        .action-btn-sm {
+            flex:1; min-height:44px; border-radius:18px; font-weight:700; font-size:0.7rem; cursor:pointer;
+            border:2px solid #4a5568; background:#2d3645; color:#e2e8f0; display:flex; align-items:center;
+            justify-content:center; gap:4px; transition:0.1s;
+        }
+        .action-btn-sm:active { transform:scale(0.94); background:#3d485a; }
+        .action-btn-sm.clean-on { background:#0d5a3a; border-color:#10b981; color:#fff; box-shadow:0 0 12px rgba(16,185,129,0.3); }
+        .log-box {
+            background:#0c1119; border-radius:14px; padding:7px 10px; height:70px; overflow-y:auto;
+            font-family:monospace; font-size:0.58rem; color:#7a8d9a; border:1px solid #1e2a35;
+        }
+        .log-entry { border-bottom:1px solid #1a2430; padding:2px 0; }
+        .log-entry.tx { color:#fbbf24; }
+        .log-entry.rx { color:#10b981; }
+    </style>
+</head>
+<body>
+<div class="phone">
+    <!-- 状态栏 -->
+    <div class="status-bar">
+        <div class="bt-area">
+            <div class="led" id="bleLed"></div>
+            <span id="connStatus">未连接</span>
+            <button class="btn" id="configToggleBtn"><i class="fas fa-cog"></i></button>
+        </div>
+        <div class="clock" id="liveClock">--:--:--</div>
+    </div>
+
+    <!-- 蓝牙配置 -->
+    <div class="config-panel" id="configPanel">
+        <div class="row">
+            <input id="serviceUuid" value="0000fff0-0000-1000-8000-00805f9b34fb" placeholder="服务UUID">
+            <input id="notifyUuid" value="0000fff1-0000-1000-8000-00805f9b34fb" placeholder="通知UUID">
+            <input id="writeUuid" value="0000fff1-0000-1000-8000-00805f9b34fb" placeholder="写入UUID">
+        </div>
+        <div class="row">
+            <button class="btn" id="scanBtn"><i class="fas fa-search"></i> 扫描</button>
+            <button class="btn" id="connectBtn" disabled>连接</button>
+            <button class="btn btn-danger" id="disconnectBtn" disabled>断开</button>
+        </div>
+    </div>
+
+    <!-- 管道视图 -->
+    <div class="pipe-stage">
+        <div class="section-label" style="margin-bottom:4px;"><i class="fas fa-industry"></i> 管道巡检视图</div>
+        <div class="pipe-canvas-wrap">
+            <svg id="pipeSvg" viewBox="0 0 360 120" xmlns="http://www.w3.org/2000/svg">
+                <rect x="4" y="8" width="352" height="104" rx="52" fill="none" stroke="#5a6b7c" stroke-width="6"/>
+                <rect x="10" y="14" width="340" height="92" rx="46" fill="#0d141e" stroke="#3a4a58" stroke-width="2"/>
+                <line x1="60" y1="16" x2="60" y2="104" stroke="#2a3846" stroke-width="1.5" stroke-dasharray="8,12"/>
+                <line x1="140" y1="16" x2="140" y2="104" stroke="#2a3846" stroke-width="1.5" stroke-dasharray="8,12"/>
+                <line x1="220" y1="16" x2="220" y2="104" stroke="#2a3846" stroke-width="1.5" stroke-dasharray="8,12"/>
+                <line x1="300" y1="16" x2="300" y2="104" stroke="#2a3846" stroke-width="1.5" stroke-dasharray="8,12"/>
+                <line x1="20" y1="30" x2="340" y2="30" stroke="#3a5060" stroke-width="1" stroke-dasharray="4,20"/>
+                <g id="robotGroup" transform="translate(150, 28)">
+                    <rect x="-22" y="-10" width="44" height="28" rx="8" fill="#e67e22" stroke="#b85e0c" stroke-width="2"/>
+                    <rect x="-8" y="-16" width="16" height="8" rx="3" fill="#5a6b7c" stroke="#3d4a58" stroke-width="1.5"/>
+                    <line x1="0" y1="-16" x2="0" y2="-24" stroke="#8899aa" stroke-width="1.5"/>
+                    <circle cx="0" cy="-25" r="3" fill="#fbbf24" stroke="#d97706" stroke-width="1"/>
+                    <circle cx="22" cy="2" r="7" fill="#1a2a35" stroke="#3d5a6a" stroke-width="2"/>
+                    <circle cx="24" cy="1" r="3" fill="#10b981" opacity="0.8"/>
+                    <circle cx="25" cy="0" r="1.2" fill="#fff" opacity="0.9"/>
+                    <circle cx="28" cy="-4" r="4" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5" opacity="0.9"/>
+                    <circle cx="-14" cy="10" r="6" fill="#3d4a58" stroke="#5a6b7c" stroke-width="1.5"/>
+                    <circle cx="-14" cy="10" r="2" fill="#8899aa"/>
+                    <circle cx="14" cy="10" r="6" fill="#3d4a58" stroke="#5a6b7c" stroke-width="1.5"/>
+                    <circle cx="14" cy="10" r="2" fill="#8899aa"/>
+                    <g id="cleanBrushGroup">
+                        <rect x="-10" y="14" width="8" height="6" rx="2" fill="#718096" stroke="#4a5568" stroke-width="1"/>
+                        <rect x="2" y="14" width="8" height="6" rx="2" fill="#718096" stroke="#4a5568" stroke-width="1"/>
+                        <line x1="-6" y1="20" x2="-6" y2="24" stroke="#8899aa" stroke-width="1.5"/>
+                        <line x1="6" y1="20" x2="6" y2="24" stroke="#8899aa" stroke-width="1.5"/>
+                    </g>
+                </g>
+            </svg>
+        </div>
+        <div class="pos-indicator">
+            <span><span class="pos-dot"></span> 位置: <b id="posPercent">50</b>%</span>
+            <span id="moveStatus">待机</span>
+        </div>
+    </div>
+
+    <!-- 摄像头预览 -->
+    <div class="camera-preview">
+        <div class="camera-lens">
+            <div class="pipe-view" id="pipeViewInner"></div>
+        </div>
+        <div class="camera-info">
+            摄像头 · 已启动
+            <small>分辨率 1080P · 帧率 30fps</small>
+            <small id="camExtra">管道内视野清晰</small>
+        </div>
+    </div>
+
+    <!-- 控制区 -->
+    <div class="section-label"><i class="fas fa-gamepad"></i> 运动控制</div>
+    <div class="control-pad">
+        <div class="direction-group">
+            <button class="dir-btn forward" id="forwardBtn">
+                <span class="icon-arrow">▲</span> 前进 (A)
+            </button>
+            <button class="dir-btn backward" id="backwardBtn">
+                <span class="icon-arrow">▼</span> 后退 (B)
+            </button>
+        </div>
+        <div class="action-group">
+            <button class="action-btn-sm" id="cleanBtn">
+                🧹 清洁 (C)
+            </button>
+            <button class="action-btn-sm btn-danger" id="stopBtn">
+                ⏹️ 停止 (D)
+            </button>
+        </div>
+    </div>
+    <div style="font-size:0.58rem; color:#6b7d8a; text-align:center; margin-top:-4px;">
+        💡 按住前进/后退移动，松手自动停止 | 管道内循环移动
+    </div>
+
+    <div class="log-box" id="logBox">
+        <div class="log-entry">🤖 管道机器人控制系统就绪</div>
+    </div>
+</div>
+
+<script>
+    (function() {
+        // DOM
+        const bleLed = document.getElementById('bleLed');
+        const connStatus = document.getElementById('connStatus');
+        const configToggleBtn = document.getElementById('configToggleBtn');
+        const configPanel = document.getElementById('configPanel');
+        const scanBtn = document.getElementById('scanBtn');
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+        const serviceUuidInput = document.getElementById('serviceUuid');
+        const notifyUuidInput = document.getElementById('notifyUuid');
+        const writeUuidInput = document.getElementById('writeUuid');
+        const forwardBtn = document.getElementById('forwardBtn');
+        const backwardBtn = document.getElementById('backwardBtn');
+        const cleanBtn = document.getElementById('cleanBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const robotGroup = document.getElementById('robotGroup');
+        const posPercent = document.getElementById('posPercent');
+        const moveStatus = document.getElementById('moveStatus');
+        const logBox = document.getElementById('logBox');
+        const clockSpan = document.getElementById('liveClock');
+        const cleanBrushGroup = document.getElementById('cleanBrushGroup');
+        const camExtra = document.getElementById('camExtra');
+
+        let bluetoothDevice = null, gattServer = null, notifyChar = null, writeChar = null, isConnected = false;
+        let robotPosition = 50; // 0-100
+        let moveDirection = 0; // 0停止,1前进,-1后退
+        let cleanMotorOn = false;
+        let animFrameId = null;
+        let lastCmdSent = '';
+        let lastCmdTime = 0;
+
+        const MIN_X = 55;
+        const MAX_X = 295;
+        const TOTAL_RANGE = MAX_X - MIN_X;
+
+        function addLog(msg, type='system') {
+            const div = document.createElement('div');
+            div.className = `log-entry ${type}`;
+            div.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+            logBox.appendChild(div);
+            logBox.scrollTop = logBox.scrollHeight;
+            if(logBox.children.length > 30) logBox.removeChild(logBox.children[0]);
+        }
+
+        function updateClock() { clockSpan.textContent = new Date().toLocaleTimeString('zh-CN',{hour12:false}); }
+        setInterval(updateClock,1000); updateClock();
+
+        function updateConnectionUI(connected) {
+            isConnected = connected;
+            bleLed.classList.toggle('active', connected);
+            connStatus.textContent = connected ? '已连接' : '未连接';
+            connectBtn.disabled = connected || !bluetoothDevice;
+            disconnectBtn.disabled = !connected;
+            scanBtn.disabled = connected;
+        }
+
+        async function sendCommand(cmd, desc) {
+            const now = Date.now();
+            if (cmd === lastCmdSent && now - lastCmdTime < 100) return;
+            lastCmdSent = cmd; lastCmdTime = now;
+            if (!isConnected || !writeChar) { addLog('⚠️ 未连接', 'tx'); return; }
+            try {
+                await writeChar.writeValue(new TextEncoder().encode(cmd));
+                addLog(`📤 ${cmd} (${desc})`, 'tx');
+            } catch(e) { addLog(`发送失败: ${e.message}`, 'tx'); }
+        }
+
+        function updateRobotPosition() {
+            const x = MIN_X + (robotPosition / 100) * TOTAL_RANGE;
+            robotGroup.setAttribute('transform', `translate(${x}, 28)`);
+            posPercent.textContent = Math.round(robotPosition);
+            if (cleanMotorOn && moveDirection !== 0) camExtra.textContent = '正在清洁管道内壁...';
+            else if (moveDirection !== 0) camExtra.textContent = '巡检移动中...';
+            else if (cleanMotorOn) camExtra.textContent = '定点清洁中...';
+            else camExtra.textContent = '管道内视野清晰';
+            if (moveDirection === 1) moveStatus.textContent = '前进中 ▶';
+            else if (moveDirection === -1) moveStatus.textContent = '后退中 ◀';
+            else moveStatus.textContent = '待机 ⏸';
+        }
+
+        function startAnimLoop() {
+            if (animFrameId) return;
+            function loop() {
+                if (moveDirection !== 0) {
+                    const speed = 1.5;
+                    robotPosition += moveDirection * speed;
+                    // 管道内循环：到达边界后重置到另一端
+                    if (robotPosition > 100) robotPosition = 0;
+                    if (robotPosition < 0) robotPosition = 100;
+                    updateRobotPosition();
+                }
+                animFrameId = requestAnimationFrame(loop);
+            }
+            animFrameId = requestAnimationFrame(loop);
+        }
+
+        function stopAnimLoop() {
+            if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
+        }
+
+        let brushAngle = 0, brushAnimId = null;
+        function startBrushAnim() {
+            if (brushAnimId) return;
+            function rotateBrush() {
+                brushAngle += 6;
+                cleanBrushGroup.setAttribute('transform', `rotate(${brushAngle}, 0, 17)`);
+                brushAnimId = requestAnimationFrame(rotateBrush);
+            }
+            brushAnimId = requestAnimationFrame(rotateBrush);
+        }
+        function stopBrushAnim() {
+            if (brushAnimId) { cancelAnimationFrame(brushAnimId); brushAnimId = null; }
+            cleanBrushGroup.setAttribute('transform', 'rotate(0, 0, 17)');
+        }
+        function updateCleanUI() {
+            if (cleanMotorOn) {
+                cleanBtn.classList.add('clean-on');
+                cleanBtn.innerHTML = '🧹 清洁中 (C)';
+                startBrushAnim();
+            } else {
+                cleanBtn.classList.remove('clean-on');
+                cleanBtn.innerHTML = '🧹 清洁 (C)';
+                stopBrushAnim();
+            }
+        }
+
+        function startMove(direction, cmd, desc) {
+            if (moveDirection === direction) return;
+            if (moveDirection !== 0) sendCommand('D', '切换方向前停止');
+            moveDirection = direction;
+            updateRobotPosition();
+            startAnimLoop();
+            sendCommand(cmd, desc);
+            if (direction === 1) forwardBtn.classList.add('pressed');
+            if (direction === -1) backwardBtn.classList.add('pressed');
+        }
+
+        function stopMove() {
+            if (moveDirection === 0) return;
+            moveDirection = 0;
+            updateRobotPosition();
+            forwardBtn.classList.remove('pressed');
+            backwardBtn.classList.remove('pressed');
+            sendCommand('D', '松手停止');
+        }
+
+        forwardBtn.addEventListener('mousedown', (e) => { e.preventDefault(); startMove(1, 'A', '前进'); });
+        forwardBtn.addEventListener('touchstart', (e) => { e.preventDefault(); startMove(1, 'A', '前进'); });
+        forwardBtn.addEventListener('mouseup', (e) => { e.preventDefault(); stopMove(); });
+        forwardBtn.addEventListener('touchend', (e) => { e.preventDefault(); stopMove(); });
+        forwardBtn.addEventListener('mouseleave', (e) => { if (moveDirection === 1) stopMove(); });
+        forwardBtn.addEventListener('touchcancel', (e) => { if (moveDirection === 1) stopMove(); });
+
+        backwardBtn.addEventListener('mousedown', (e) => { e.preventDefault(); startMove(-1, 'B', '后退'); });
+        backwardBtn.addEventListener('touchstart', (e) => { e.preventDefault(); startMove(-1, 'B', '后退'); });
+        backwardBtn.addEventListener('mouseup', (e) => { e.preventDefault(); stopMove(); });
+        backwardBtn.addEventListener('touchend', (e) => { e.preventDefault(); stopMove(); });
+        backwardBtn.addEventListener('mouseleave', (e) => { if (moveDirection === -1) stopMove(); });
+        backwardBtn.addEventListener('touchcancel', (e) => { if (moveDirection === -1) stopMove(); });
+
+        cleanBtn.addEventListener('click', () => {
+            cleanMotorOn = !cleanMotorOn;
+            updateCleanUI();
+            sendCommand('C', cleanMotorOn ? '启动清洁电机' : '关闭清洁电机');
+        });
+
+        stopBtn.addEventListener('click', () => {
+            moveDirection = 0;
+            updateRobotPosition();
+            forwardBtn.classList.remove('pressed');
+            backwardBtn.classList.remove('pressed');
+            sendCommand('D', '紧急停止');
+            addLog('⏹️ 已发送停止指令', 'system');
+        });
+
+        async function scan() {
+            if (!navigator.bluetooth) { alert('需要Web Bluetooth'); return; }
+            const svc = serviceUuidInput.value.trim(); if(!svc) return alert('输入UUID');
+            try {
+                const d = await navigator.bluetooth.requestDevice({ filters: [{ services: [svc] }], optionalServices: [svc] });
+                bluetoothDevice = d; connectBtn.disabled = false;
+                addLog(`已选择设备: ${d.name||d.id}`, 'system');
+            } catch(e) { if(!e.message.includes('cancelled')) addLog(`扫描错误: ${e.message}`); }
+        }
+        async function connect() {
+            if (!bluetoothDevice) return;
+            const svc = serviceUuidInput.value.trim(), ntf = notifyUuidInput.value.trim(), wrt = writeUuidInput.value.trim();
+            try {
+                gattServer = await bluetoothDevice.gatt.connect();
+                const service = await gattServer.getPrimaryService(svc);
+                notifyChar = await service.getCharacteristic(ntf);
+                await notifyChar.startNotifications();
+                notifyChar.addEventListener('characteristicvaluechanged', (event) => {
+                    const val = event.target.value;
+                    if (val) addLog(`📥 收到: ${new TextDecoder('utf-8').decode(val)}`, 'rx');
+                });
+                if (wrt) { try { writeChar = await service.getCharacteristic(wrt); } catch(e) {} }
+                updateConnectionUI(true);
+                bluetoothDevice.addEventListener('gattserverdisconnected', onDisconnect);
+                addLog('✅ 蓝牙已连接', 'system');
+            } catch(e) { addLog(`连接失败: ${e.message}`); updateConnectionUI(false); }
+        }
+        function onDisconnect() {
+            addLog('🔌 断开');
+            if (notifyChar) notifyChar.removeEventListener('characteristicvaluechanged', () => {});
+            notifyChar = writeChar = null;
+            updateConnectionUI(false);
+        }
+        function disconnect() {
+            if (bluetoothDevice?.gatt.connected) bluetoothDevice.gatt.disconnect(); else onDisconnect();
+        }
+
+        configToggleBtn.addEventListener('click', () => configPanel.style.display = configPanel.style.display === 'none' ? 'flex' : 'none');
+        scanBtn.addEventListener('click', scan);
+        connectBtn.addEventListener('click', connect);
+        disconnectBtn.addEventListener('click', disconnect);
+
+        function init() {
+            updateConnectionUI(false);
+            updateRobotPosition();
+            updateCleanUI();
+            startAnimLoop();
+            addLog('🤖 管道机器人控制系统已启动');
+            addLog('💡 按住前进/后退移动，松手停止，管道内循环');
+        }
+        init();
+    })();
+</script>
+</body>
+</html>
